@@ -40,16 +40,19 @@ def main():
 
     plt.style.use('seaborn-v0_8-whitegrid' if 'seaborn-v0_8-whitegrid' in plt.style.available else 'default')
     plt.rcParams.update({
-        'font.size': 11,
+        'font.size': 13,
         'font.family': 'sans-serif',
-        'axes.labelsize': 12,
-        'axes.titlesize': 13,
-        'xtick.labelsize': 10,
-        'ytick.labelsize': 10,
-        'legend.fontsize': 9,
+        'axes.labelsize': 14,
+        'axes.titlesize': 15,
+        'xtick.labelsize': 12,
+        'ytick.labelsize': 12,
+        'legend.fontsize': 11.5,
+        'pdf.fonttype': 42,
+        'ps.fonttype': 42
     })
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5.2), dpi=300)
+    # Vertical stack: 2 rows, 1 column, aspect ratio optimized for thesis page
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.5, 9.2), dpi=300)
 
     # Subplot 1: Speedup and Data Reduction vs Selectivity
     color_spd = '#1f77b4' # blue
@@ -57,13 +60,13 @@ def main():
     color_red = '#2ca02c' # green
 
     ax1.plot(sel, speedup_pcie, 'o-', color=color_spd, linewidth=2.5, markersize=8, label='CSD vs. Storage (Seq Return)')
-    ax1.plot(sel, speedup_pipe, '^--', color=color_pipe, linewidth=2.0, markersize=7, label='CSD vs. Storage (Pipe Return)')
+    ax1.plot(sel, speedup_pipe, '^--', color=color_pipe, linewidth=2.2, markersize=8, label='CSD vs. Storage (Pipe Return)')
     for x, y in zip(sel, speedup_pipe):
-        ax1.annotate(f"{y:.2f}x", (x, y), textcoords="offset points", xytext=(0, 8), ha='center', fontweight='bold', color=color_pipe, fontsize=8.5)
+        ax1.annotate(f"{y:.2f}x", (x, y), textcoords="offset points", xytext=(0, 9), ha='center', fontweight='bold', color=color_pipe, fontsize=10.5)
     for x, y in zip(sel, speedup_pcie):
-        offset_x = -14 if x > 90 else 0
-        offset_y = 6 if x > 90 else -14
-        ax1.annotate(f"{y:.2f}x", (x, y), textcoords="offset points", xytext=(offset_x, offset_y), ha='center', fontweight='bold', color=color_spd, fontsize=8.5)
+        offset_x = -16 if x > 90 else 0
+        offset_y = 7 if x > 90 else -16
+        ax1.annotate(f"{y:.2f}x", (x, y), textcoords="offset points", xytext=(offset_x, offset_y), ha='center', fontweight='bold', color=color_spd, fontsize=10.5)
 
     ax1.axhline(1.0, color='gray', linestyle=':', alpha=0.7, label='Break-even (1.0x)')
     ax1.set_xlabel('Filter Selectivity (% of matched records)', fontweight='bold')
@@ -75,7 +78,7 @@ def main():
 
     # Twin axis for data reduction
     ax1_twin = ax1.twinx()
-    ax1_twin.plot(sel, data_reduct, 's--', color=color_red, linewidth=2, markersize=7, label='Data Reduction % (Host Bus Saved)')
+    ax1_twin.plot(sel, data_reduct, 's--', color=color_red, linewidth=2.2, markersize=7.5, label='Data Reduction % (Host Bus Saved)')
     ax1_twin.set_ylabel('Host Memory Bus Traffic Saved (%)', color=color_red, fontweight='bold')
     ax1_twin.tick_params(axis='y', labelcolor=color_red)
     ax1_twin.set_ylim(-5, 105)
@@ -87,13 +90,13 @@ def main():
     ax1.legend(lines_1 + lines_2, labels_1 + labels_2, loc='upper right', frameon=True)
 
     # Subplot 2: Throughput degradation curve
-    ax2.plot(sel, host_thru, 'D-', color='#d62728', linewidth=2.2, markersize=7, label='Host In-RAM (GCC -O2)')
-    ax2.plot(sel, csd_thru, 'o-', color='#1f77b4', linewidth=2.5, markersize=8, label='CSD Pipelined (ONFI + JIT)')
+    ax2.plot(sel, host_thru, 'D-', color='#d62728', linewidth=2.4, markersize=8, label='Host In-RAM (GCC -O2)')
+    ax2.plot(sel, csd_thru, 'o-', color='#1f77b4', linewidth=2.6, markersize=8.5, label='CSD Pipelined (ONFI + JIT)')
 
     for x, y in zip(sel, host_thru):
-        ax2.annotate(f"{y:.0f}", (x, y), textcoords="offset points", xytext=(0, 8), ha='center', fontsize=9, color='#d62728')
+        ax2.annotate(f"{y:.0f}", (x, y), textcoords="offset points", xytext=(0, 9), ha='center', fontsize=11, color='#d62728')
     for x, y in zip(sel, csd_thru):
-        ax2.annotate(f"{y:.0f}", (x, y), textcoords="offset points", xytext=(0, -14), ha='center', fontsize=9, fontweight='bold', color='#1f77b4')
+        ax2.annotate(f"{y:.0f}", (x, y), textcoords="offset points", xytext=(0, -16), ha='center', fontsize=11, fontweight='bold', color='#1f77b4')
 
     ax2.set_xlabel('Filter Selectivity (% of matched records)', fontweight='bold')
     ax2.set_ylabel('Effective Throughput (MB/s)', fontweight='bold')
@@ -104,10 +107,12 @@ def main():
 
     plt.tight_layout()
     out_filename = sys.argv[3] if len(sys.argv) > 3 else "plot_selectivity_sensitivity.png"
-    out_path = os.path.join(out_dir, out_filename)
-    plt.savefig(out_path, dpi=300)
+    base_name = os.path.splitext(out_filename)[0]
+    for ext in [".png", ".pdf"]:
+        p = os.path.join(out_dir, f"{base_name}{ext}")
+        plt.savefig(p, dpi=300)
+        print(f"Saved: {p}")
     plt.close()
-    print(f"Saved: {out_path}")
 
 if __name__ == "__main__":
     main()

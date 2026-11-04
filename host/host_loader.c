@@ -144,7 +144,7 @@ static int submit_nvme_cmd_silent(volatile struct nvme_queue_mem *qmem,
                                   struct nvme_cqe *out_cqe,
                                   int timeout_ms) {
     uint32_t tail = qmem->regs.sq_tail;
-    qmem->sq[tail % NVME_QUEUE_DEPTH] = *cmd;
+    qmem->sq[tail & NVME_QUEUE_MASK] = *cmd;
     __sync_synchronize();
     qmem->regs.sq_tail = tail + 1;
     __sync_synchronize();
@@ -152,7 +152,7 @@ static int submit_nvme_cmd_silent(volatile struct nvme_queue_mem *qmem,
     double t0 = get_time_ms();
     while ((get_time_ms() - t0) < timeout_ms) {
         if (qmem->regs.cq_tail != qmem->regs.cq_head) {
-            uint32_t cq_idx = qmem->regs.cq_head % NVME_QUEUE_DEPTH;
+            uint32_t cq_idx = qmem->regs.cq_head & NVME_QUEUE_MASK;
             struct nvme_cqe cqe = qmem->cq[cq_idx];
             if (cqe.cid == cmd->cid) {
                 *out_cqe = cqe;
@@ -760,7 +760,7 @@ int main(int argc, char *argv[]) {
             double start_t = get_time_ms();
             while ((get_time_ms() - start_t) < 3000) {
                 if (qmem->regs.cq_tail != qmem->regs.cq_head) {
-                    uint32_t cq_idx = qmem->regs.cq_head % NVME_QUEUE_DEPTH;
+                    uint32_t cq_idx = qmem->regs.cq_head & NVME_QUEUE_MASK;
                     struct nvme_cqe cqe_p = qmem->cq[cq_idx];
                     if (cqe_p.cid == active_cid) {
                         qmem->regs.cq_head++;
@@ -810,7 +810,7 @@ int main(int argc, char *argv[]) {
             sqe.prp1 = fill_phys_addr;
 
             uint32_t tail = qmem->regs.sq_tail;
-            qmem->sq[tail % NVME_QUEUE_DEPTH] = sqe;
+            qmem->sq[tail & NVME_QUEUE_MASK] = sqe;
             __sync_synchronize();
             qmem->regs.sq_tail = tail + 1;
             __sync_synchronize();

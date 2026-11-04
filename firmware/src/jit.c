@@ -158,8 +158,8 @@ static void emit_alu(struct ebpf_inst inst, uint8_t rd, uint8_t rs, uint8_t f3, 
 
   // 2. Clear, Linear Hardware Pathing
   if (!use_imm) {
-    if (f3 == RV_F3_DIVU && f7 == RV_F7_MUL) {
-      // eBPF DIV by zero returns 0. RISC-V returns -1.
+    if ((f3 == RV_F3_DIVU || f3 == RV_F3_REMU) && f7 == RV_F7_MUL) {
+      // eBPF DIV/MOD by zero returns 0. RISC-V returns -1 (div) or dividend (rem).
       // BEQ rs, ZERO, 12 (to ADDI rd, ZERO, 0)
       emit_rv32(RV_MAKE_B(RV_OP_BRANCH, RV_F3_BEQ, rs, RV_REG_ZERO, 12));
       emit_rv32(RV_MAKE_R(op_alu, rd, f3, rd, rs, f7));
@@ -173,7 +173,7 @@ static void emit_alu(struct ebpf_inst inst, uint8_t rd, uint8_t rs, uint8_t f3, 
   }
   else if (f7 == RV_F7_MUL) {
     // Path B: RV64M has no immediate instructions. Use T1 workaround.
-    if (inst.imm == 0 && f3 == RV_F3_DIVU) {
+    if (inst.imm == 0 && (f3 == RV_F3_DIVU || f3 == RV_F3_REMU)) {
        emit_rv32(RV_MAKE_I(is_alu64 ? RV_OP_IMM : RV_OP_IMM_32, rd, RV_F3_ADD, RV_REG_ZERO, 0));
     } else {
        emit_load_imm(RV_REG_T1, inst.imm);

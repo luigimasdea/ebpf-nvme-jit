@@ -155,7 +155,7 @@ static inline int bench_submit_poll(volatile struct nvme_queue_mem *qmem,
                                     struct nvme_sqe *cmd,
                                     struct nvme_cqe *out_cqe) {
     uint32_t tail = qmem->regs.sq_tail;
-    uint32_t sq_idx = tail % NVME_QUEUE_DEPTH;
+    uint32_t sq_idx = tail & NVME_QUEUE_MASK;
 
     qmem->sq[sq_idx] = *cmd;
     __sync_synchronize();
@@ -174,7 +174,7 @@ static inline int bench_submit_poll(volatile struct nvme_queue_mem *qmem,
     }
 
     __sync_synchronize();
-    uint32_t cq_idx = qmem->regs.cq_head % NVME_QUEUE_DEPTH;
+    uint32_t cq_idx = qmem->regs.cq_head & NVME_QUEUE_MASK;
     *out_cqe = qmem->cq[cq_idx];
 
     // Release completion entry

@@ -73,7 +73,9 @@ def generate_plots(csv_path="benchmark_results.csv", output_dir="../docs"):
         'xtick.labelsize': 10,
         'ytick.labelsize': 10,
         'legend.fontsize': 10,
-        'figure.titlesize': 14
+        'figure.titlesize': 14,
+        'pdf.fonttype': 42,
+        'ps.fonttype': 42
     })
 
     # =========================================================================
@@ -106,11 +108,12 @@ def generate_plots(csv_path="benchmark_results.csv", output_dir="../docs"):
     ax.grid(True, which="both", ls="--", alpha=0.5)
     ax.legend(loc='upper left', frameon=True)
 
-    plot1_path = os.path.join(output_dir, "benchmark_latency.png")
     plt.tight_layout()
-    plt.savefig(plot1_path)
+    for ext in [".png", ".pdf"]:
+        p = os.path.join(output_dir, f"benchmark_latency{ext}")
+        plt.savefig(p)
+        print(f"Generated: {p}")
     plt.close()
-    print(f"Generated: {plot1_path}")
 
     # =========================================================================
     # PLOT 2: CSD Processing Throughput (MB/s with Error Bars)
@@ -136,11 +139,12 @@ def generate_plots(csv_path="benchmark_results.csv", output_dir="../docs"):
     ax.set_ylim(0, max(throughput_mb_s) * 1.20)
     ax.grid(axis='y', linestyle='--', alpha=0.5)
 
-    plot2_path = os.path.join(output_dir, "benchmark_throughput.png")
     plt.tight_layout()
-    plt.savefig(plot2_path)
+    for ext in [".png", ".pdf"]:
+        p = os.path.join(output_dir, f"benchmark_throughput{ext}")
+        plt.savefig(p)
+        print(f"Generated: {p}")
     plt.close()
-    print(f"Generated: {plot2_path}")
 
     # =========================================================================
     # PLOT 3: Relative Efficiency Ratio (JIT vs GCC -O2)
@@ -163,11 +167,12 @@ def generate_plots(csv_path="benchmark_results.csv", output_dir="../docs"):
     ax.grid(True, linestyle='--', alpha=0.5)
     ax.legend(loc='lower right', frameon=True)
 
-    plot3_path = os.path.join(output_dir, "benchmark_efficiency_ratio.png")
     plt.tight_layout()
-    plt.savefig(plot3_path)
+    for ext in [".png", ".pdf"]:
+        p = os.path.join(output_dir, f"benchmark_efficiency_ratio{ext}")
+        plt.savefig(p)
+        print(f"Generated: {p}")
     plt.close()
-    print(f"Generated: {plot3_path}")
 
 if __name__ == '__main__':
     csv_file = sys.argv[1] if len(sys.argv) > 1 else "benchmark_results.csv"

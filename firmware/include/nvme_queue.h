@@ -5,6 +5,7 @@
 #include "nvme_spec.h"
 
 #define NVME_QUEUE_DEPTH 16
+#define NVME_QUEUE_MASK  (NVME_QUEUE_DEPTH - 1)
 
 /* Physical address for the NVMe Queues (placed at +4KB offset inside QUEUES region) */
 #define NVME_QUEUE_BASE  0x222401000ULL

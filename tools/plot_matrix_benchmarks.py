@@ -48,7 +48,9 @@ def main():
         'xtick.labelsize': 11,
         'ytick.labelsize': 11,
         'legend.fontsize': 10,
-        'figure.titlesize': 14
+        'figure.titlesize': 14,
+        'pdf.fonttype': 42,
+        'ps.fonttype': 42
     })
 
     # =========================================================================
@@ -94,10 +96,11 @@ def main():
                     ha='center', va='bottom', fontsize=9.5, fontweight='bold', color='#2E7D32')
 
     plt.tight_layout()
-    p1 = os.path.join(output_dir, "plot_ssd_matrix.png")
-    plt.savefig(p1)
+    for ext in [".png", ".pdf"]:
+        p = os.path.join(output_dir, f"plot_ssd_matrix{ext}")
+        plt.savefig(p)
+        print(f"Generated: {p}")
     plt.close()
-    print(f"Generated: {p1}")
 
     # =========================================================================
     # PLOT 2: Architectural In-RAM / ONFI Bus Matrix (Throughput with Error Bars)
@@ -139,10 +142,11 @@ def main():
                     ha='center', va='bottom', fontsize=9.5, fontweight='bold', color='#2E7D32')
 
     plt.tight_layout()
-    p2 = os.path.join(output_dir, "plot_ram_matrix.png")
-    plt.savefig(p2)
+    for ext in [".png", ".pdf"]:
+        p = os.path.join(output_dir, f"plot_ram_matrix{ext}")
+        plt.savefig(p)
+        print(f"Generated: {p}")
     plt.close()
-    print(f"Generated: {p2}")
 
     # =========================================================================
     # PLOT 3: The Chunking Dichotomy (I/O-Bound vs Dispatch-Bound)
@@ -176,10 +180,11 @@ def main():
     plt.title('Architectural Dichotomy: Optimal Chunk Size Inversion (I/O vs. Dispatch)')
 
     plt.tight_layout()
-    p3 = os.path.join(output_dir, "plot_chunk_dichotomy.png")
-    plt.savefig(p3)
+    for ext in [".png", ".pdf"]:
+        p = os.path.join(output_dir, f"plot_chunk_dichotomy{ext}")
+        plt.savefig(p)
+        print(f"Generated: {p}")
     plt.close()
-    print(f"Generated: {p3}")
 
     # =========================================================================
     # PLOT 4: End-to-End Latency & True CSD Speedup
@@ -187,12 +192,12 @@ def main():
     fig, (ax_lat, ax_sp) = plt.subplots(1, 2, figsize=(11, 4.8), dpi=300)
 
     # Subplot A: Latency Comparison across Modes (at optimal chunk sizes)
-    # Extract dynamic values if available
-    host_storage_t = next((d['time_mean_ms'] for d in ssd_data if d['chunk_kb'] == 256 and d['mode'] == 'Host Traditional'), 126.67)
-    csd_pcie_t = next((d['time_mean_ms'] for d in ssd_data if d['chunk_kb'] == 256 and d['mode'] == 'CSD Pipelined'), 110.10)
-    csd_onfi_t = next((d['time_mean_ms'] for d in ram_data if d['chunk_kb'] == 1024 and d['mode'] in ('CSD Pipelined', 'CSD Pipe (ONFI)')), 31.84)
+    # Extract dynamic values if available: 512KB for PCIe SSD, 256KB for ONFI Flash
+    host_storage_t = next((d['time_mean_ms'] for d in ssd_data if d['chunk_kb'] == 512 and d['mode'] == 'Host Traditional'), 61.45)
+    csd_pcie_t = next((d['time_mean_ms'] for d in ssd_data if d['chunk_kb'] == 512 and d['mode'] == 'CSD Pipelined'), 58.38)
+    csd_onfi_t = next((d['time_mean_ms'] for d in ram_data if d['chunk_kb'] == 256 and d['mode'] in ('CSD Pipelined', 'CSD Pipe (ONFI)')), 15.47)
 
-    categories = ['Host Storage\n(PCIe + CPU)', 'CSD PCIe\n(256KB Chunk)', 'CSD ONFI Reale\n(1024KB Chunk)']
+    categories = ['Host Storage\n(512KB Chunk)', 'CSD PCIe\n(512KB Chunk)', 'CSD ONFI\n(256KB Chunk)']
     latencies = [host_storage_t, csd_pcie_t, csd_onfi_t]
     colors = ['#E74C3C', '#F39C12', '#2ECC71']
 
@@ -227,10 +232,11 @@ def main():
         ax_sp.legend(loc='upper left', frameon=True)
 
     plt.tight_layout()
-    p4 = os.path.join(output_dir, "plot_speedup_scaling.png")
-    plt.savefig(p4)
+    for ext in [".png", ".pdf"]:
+        p = os.path.join(output_dir, f"plot_speedup_scaling{ext}")
+        plt.savefig(p)
+        print(f"Generated: {p}")
     plt.close()
-    print(f"Generated: {p4}")
 
 if __name__ == '__main__':
     main()

@@ -103,29 +103,37 @@ Individual targets:
 ## Running on Hardware (VisionFive 2)
 
 ### 1. Memory Isolation Setup
-Ensure Linux boots with reserved physical memory for AMP (e.g., via `mem=2500M` in U-Boot kernel parameters) so that physical range `0x222000000 - 0x223000000` (16 MB) is untouched by the kernel.
+Ensure Linux boots with reserved physical memory for AMP (e.g., via `mem=2500M` in U-Boot kernel parameters) so that the physical range `0x222000000 - 0x223000000` (16 MB) is untouched by the kernel page allocator.
 
-### 2. Booting the CSD Worker Core
-Load the firmware binary into the reserved memory and kick the isolated CPU core via OpenSBI HSM:
+### 2. Autonomous Bootstrapping
+You do **not** need to manually offline CPU cores or insert kernel modules prior to running.
+The host loaders (`host_loader` and `host_benchmark`) automatically manage the lifecycle of Hart 4:
+1. They map physical memory at `0x222000000` via `/dev/mem` and inject `firmware/build/firmware.bin`.
+2. They offline CPU 3 from Linux (`echo 0 > /sys/devices/system/cpu/cpu3/online`).
+3. They insert `tools/kick_core/vf2_kick.ko` to trigger `sbi_hart_start` via OpenSBI HSM.
+4. If Hart 4 is already initialized and in `READY` state, subsequent runs immediately reuse the active controller without rebooting.
+
+### 3. Running Data Streaming & Benchmarks
+The unified host utility `host/host_loader` supports both in-memory flash emulation and real physical NVMe storage:
 
 ```bash
-# Load firmware to physical DRAM and boot Hart 4
-sudo insmod tools/kick_core/vf2_kick.ko
+# A. In-RAM Architectural Model (calibrated ONFI 5.0 flash emulation ~80 µs / 256KB)
+# Syntax: sudo ./host/host_loader --stream [SIZE_MB] [CHUNK_KB] [SELECTIVITY_%]
+sudo ./host/host_loader --stream 100 256 3
+
+# B. Physical NVMe Storage Model (ext4 file I/O via pread on an M.2 SSD)
+# Syntax: sudo ./host/host_loader --disk <path_to_dataset> [CHUNK_KB] [SELECTIVITY_%]
+sudo ./host/host_loader --disk /mnt/nvme/dataset.bin 256 3
+
+# C. Standalone Micro-Benchmark (JIT activation, single-chunk latency, instruction throughput)
+sudo ./host/host_benchmark apps/analytics_simple.bin
+
+# Optional: To park Hart 4 cleanly via OpenSBI HSM when finished, append --shutdown
+sudo ./host/host_loader --stream 1 256 3 --shutdown
 ```
 
-### 3. Loading eBPF Programs & Benchmarking
-Use the host-side utilities to interact with the bare-metal worker:
-
-```bash
-# Load an eBPF program into the CSD
-sudo ./host/host_loader apps/analytics_simple.bin
-
-# Run the end-to-end benchmark
-sudo ./host/host_benchmark
-```
-
-### 4. Running the Evaluation Suite
-Automated scripts in `tools/` reproduce the thesis experimental results:
+### 4. Running the Automated Evaluation Suite
+Automated Python test harnesses in `tools/` reproduce the experimental results and generate plots:
 
 ```bash
 # Run micro-benchmarks (JIT load & activation latency)
@@ -134,8 +142,11 @@ python3 tools/run_micro_benchmark.py
 # Run I/O chunking matrix benchmarks (Host vs CSD Sequential vs CSD Pipelined)
 python3 tools/run_matrix_benchmark.py
 
-# Run selectivity sweep (3% to 100%)
+# Run selectivity sensitivity sweep (Break-even analysis from 3% to 100%)
 python3 tools/run_selectivity_sweep.py
+
+# Run heavy multi-run streaming suite (1 GB / 2 GB streaming datasets)
+python3 tools/run_heavy_streaming_benchmark.py
 ```
 
 ---
