@@ -1,6 +1,6 @@
 # eBPF-to-RISC-V Bare-Metal JIT & Computational Storage Firmware
 
-A high-performance, bare-metal **eBPF Just-In-Time (JIT) compiler** and **Computational Storage Device (CSD)** runtime targeting **64-bit RISC-V (RV64IMA)** architectures. 
+A high-performance, bare-metal **eBPF Just-In-Time (JIT) compiler** and **Computational Storage Device (CSD)** runtime targeting **64-bit RISC-V (RV64IMA)** architectures.
 
 The project evaluates hardware-assisted in-storage data processing by implementing an Asymmetric Multiprocessing (AMP) model on the **StarFive JH7110 SoC (VisionFive 2)**. A dedicated hardware core runs without an operating system, emulating next-generation **NVMe Computational Programs (TP4091)** and **Subsystem Local Memory (SLM)** command sets with microsecond-level latency.
 
@@ -8,66 +8,69 @@ The project evaluates hardware-assisted in-storage data processing by implementi
 
 ## Highlights & Results
 
-- **Ultra-Fast JIT Activation**: Two-pass compiler translating eBPF bytecode directly into native RV64IMA machine code with an activation overhead of only **~33.7 µs** (sub-microsecond control-plane response).
-- **Zero OS Overhead**: 100% bare-metal firmware execution (no Linux kernel, libc, or scheduling interrupts on the worker core), delivering deterministic execution with **±0.18% jitter**.
+- **Ultra-Fast Control Plane & JIT Activation**: Two-pass compiler translating eBPF bytecode directly into fixed 32-bit RV64IMA machine code with **3.2 µs** NVMe command dispatch and **33.7 µs** full activation overhead.
+- **Microarchitectural Register Caching**: Exploits RISC-V's 32 physical registers via static escape analysis to promote up to **13 spilled eBPF stack slots** into dedicated hardware registers (`s5`–`s11`, `t3`–`t6`, `a6`–`a7`), increasing filtering throughput by **+11%**.
+- **Zero OS Overhead & Determinism**: 100% bare-metal firmware execution on Hart 4 (no Linux kernel, libc, interrupts, or virtual memory translation), delivering deterministic execution with **±0.18%** variance.
 - **High Throughput & Bandwidth Savings**:
-  - **99.7% PCIe bus reduction** by filtering unstructured records in-storage before data transfer.
-  - Up to **6.50x end-to-end speedup** over host CPU storage pipelines when paired with an internal high-speed flash bus.
-  - **Pipelined Double Buffering**: Overlaps I/O fetch with JIT compute execution, maximizing storage channel utilization.
-- **Standards Compliant**: Implements the concepts of NVMe Base Specification (TP4091 Computational Programs) and SLM memory model using zero-copy shared memory queues.
+  - **61%–64% of static GCC `-O2`** host compute efficiency (**2.1 GB/s** peak in L1 cache, **1.6 GB/s** steady-state in DRAM).
+  - **970 MB/s** sustained in-storage filtering on simulated internal ONFI 5.0 flash channels (256 KiB chunks).
+  - Up to **8.70x end-to-end speedup** and **96.6% PCIe bus traffic reduction** on a 1 GiB dataset (3% selectivity), combining pipelined double buffering with in-place stream compaction.
+- **Standards Compliant**: Implements the NVMe TP4091 Computational Programs lifecycle (`LOAD`, `ACTIVATE`, `EXECUTE`, `UNLOAD`) and the SLM memory model over lock-free shared-memory SQ/CQ ring buffers.
+
+![End-to-End Speedup and PCIe Traffic Reduction](docs/selectivity_speedup_256.png)
 
 ---
 
 ## Architecture Overview
 
-```
-                      HOST (Linux CPU 0-2)
-  +---------------------------------------------------------+
-  |  Host Application / Benchmark / Loader                  |
-  |  - Reads NVMe Storage / Prepares eBPF Program           |
-  |  - Shared Memory Ring Buffers (/dev/mem mapping)        |
-  +---------------------------+-----------------------------+
-                              |
-                     Physical DRAM (AMP Partition)
-  +---------------------------v-----------------------------+
-  |  Base: 0x222000000 (16 MB Reserved)                     |
-  |  - 0x222000000: Firmware (.text, .rodata, .data, .bss)  |
-  |  - 0x222100000: Bare-metal Stack (1 MB)                 |
-  |  - 0x222200000: JIT Executable Buffer (2 MB, RWX)       |
-  |  - 0x222400000: NVMe Submission & Completion Queues     |
-  |  - 0x222500000: SLM Double Buffers (Buffer A & B)       |
-  +---------------------------+-----------------------------+
-                              |
-                 CSD WORKER (Bare-Metal Core 3)
-  +---------------------------v-----------------------------+
-  |  Boot via OpenSBI HSM -> boot.S -> main()               |
-  |  - Polling Submission Queue (SQ)                        |
-  |  - JIT Compilation & fence.i Cache Invalidation         |
-  |  - Parallel In-Storage Filtering                        |
-  |  - Post Result to Completion Queue (CQ)                 |
-  +---------------------------------------------------------+
+```mermaid
+flowchart LR
+    subgraph HOST["Host (Linux SMP: Harts 1-3)"]
+        H["host_loader / host_benchmark (/dev/mem)"]
+    end
+
+    subgraph DRAM["Shared DRAM (0x222000000, 16 MB)"]
+        M1["Compute NS (4 MB): Firmware, Stack, JIT RWX"]
+        M2["Transport (1 MB): VCON & NVMe SQ/CQ"]
+        M3["SLM (11 MB): Double Buffers A / B"]
+    end
+
+    subgraph CSD["CSD Worker (Bare-Metal: Hart 4)"]
+        C1["OpenSBI HSM -> Polling Loop (satp = 0)"]
+        C2["2-Pass RV64IMA JIT + fence.i & Filtering"]
+        C1 --> C2
+    end
+
+    H <--> M2
+    H <--> M3
+    M1 <--> C2
+    M2 <--> C1
+    M3 <--> C2
 ```
 
 ### JIT Compiler Characteristics
-- **Two-Pass Engine**: Pass 1 calculates binary size and resolves branch target labels; Pass 2 emits machine code directly into the executable buffer followed by an instruction-cache flush (`fence.i`).
-- **ALU32 & ALU64 Support**: Implements arithmetic and logical operations, ensuring strict eBPF standard compliance (e.g., zero-extension of 32-bit registers to 64-bit and safe division-by-zero handling).
-- **Register Mapping**: Maps eBPF virtual registers (`r0`-`r10`) directly to native RISC-V registers (`a0`-`a5`, `s1`-`s5`) to eliminate register spilling overhead for standard compute kernels.
-- **Memory & Branches**: Full support for LDX/STX operations (byte, half-word, word, double-word) and conditional relative jumps.
+- **Two-Pass Engine**: Operates with zero dynamic memory allocation targeting fixed 32-bit RV64IMA instructions. Pass 1 computes instruction offsets and resolves branch targets; Pass 2 emits native machine code into the executable buffer followed by an instruction-cache synchronization barrier (`fence.i`).
+- **ALU32 & ALU64 Support**: Implements arithmetic and logical operations with strict eBPF compliance, including explicit zero-extension for 32-bit operations and branch-guarded division-by-zero handling.
+- **Register Mapping & Register Caching**: Maps eBPF virtual registers (`r0`–`r10`) directly to native RISC-V registers (`a0`–`a5`, `s1`–`s4`, `fp`). When static escape analysis confirms `r10` does not escape, up to **13 stack spill slots** are cached directly in unused physical registers (`s5`–`s11`, `t3`–`t6`, `a6`–`a7`).
+- **Memory & Branches**: Full support for `LDX`/`STX` operations (byte, half-word, word, double-word) and conditional relative jumps.
 
 ---
 
 ## Repository Structure
 
 ```
-├── apps/               # Example eBPF applications (analytics_simple, analytics_advanced)
+├── apps/               # Example eBPF applications (analytics_simple.c, analytics_advanced.c)
+├── docs/               # Evaluation plots for documentation
 ├── firmware/           # Bare-metal CSD runtime
 │   ├── arch/           # Low-level bootstrap (boot.S) and memory map (linker.ld)
-│   ├── include/        # eBPF, RISC-V ISA, and NVMe queue headers
-│   └── src/            # JIT engine (jit.c), queue logic, and firmware main loop
-├── host/               # Host-side utilities (host_loader, host_benchmark)
-├── tools/              # Benchmarking suite, datasets, and kick_core kernel module
-│   ├── kick_core/      # Kernel module triggering OpenSBI HSM to start Hart 4
-│   └── *.py            # Automated evaluation and plotting scripts
+│   ├── include/        # eBPF, RISC-V ISA and NVMe queue headers
+│   └── src/            # JIT engine (jit.c), queue logic and firmware main loop
+├── host/               # Host-side utilities (host_loader.c, host_benchmark.c)
+├── tools/              # Benchmarking suite, utilities and kick_core kernel module
+│   ├── kick_core/      # Kernel module triggering OpenSBI HSM to start Hart 4 (vf2_kick.c)
+│   ├── generate_dataset.c  # Synthetic binary dataset generator
+│   ├── test_jit_caching.c  # Unit/validation harness for JIT register caching
+│   └── *.py            # Automated evaluation harnesses and plotting scripts
 ├── Makefile            # Top-level build orchestration
 └── README.md
 ```
@@ -88,7 +91,7 @@ The project evaluates hardware-assisted in-storage data processing by implementi
 From the project root:
 
 ```bash
-# Build all components (firmware, host tools, eBPF programs, kick_core module)
+# Build all components (firmware, host tools, eBPF programs; also builds kick_core on riscv64)
 make all
 ```
 
@@ -96,7 +99,8 @@ Individual targets:
 - `make firmware`: Builds `firmware/build/firmware.bin`
 - `make host`: Compiles `host/host_loader` and `host/host_benchmark`
 - `make app`: Compiles C analytics programs into standalone eBPF binaries (`apps/*.bin`)
-- `make kick`: Compiles `tools/kick_core/vf2_kick.ko` (target platform only)
+- `make tools`: Compiles `tools/generate_dataset`
+- `make kick`: Compiles `tools/kick_core/vf2_kick.ko` (target `riscv64` platform only)
 
 ---
 
